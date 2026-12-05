@@ -57,4 +57,27 @@ describe("client.stream", function()
     assert.is_nil(got.data.cursor.next)
     assert.is_nil(got.data.cursor.previous)
   end)
+
+  it("treats an empty body as a successful response", function()
+    client.set_server({ url = "http://test", password = "p" })
+    vim.system = function(_, _, on_exit)
+      vim.schedule(function()
+        on_exit({ code = 0, stdout = "\n204", stderr = "" })
+      end)
+      return {}
+    end
+
+    local got
+    client.api("POST", "/x", {}, function(res)
+      got = res
+    end)
+    vim.wait(1000, function()
+      return got ~= nil
+    end)
+
+    assert.is_nil(got.err)
+    assert.is_nil(got.data)
+    assert.are.equal(204, got.status)
+    assert.are.equal("", got.body)
+  end)
 end)

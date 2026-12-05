@@ -118,6 +118,23 @@ describe("opencode.connect", function()
     assert.is_true(unsubscribed) -- stop the event stream/retries
   end)
 
+  it("ignores a late success after the attempt was flushed", function()
+    local reply = hold_api()
+    local first
+    oc.connect(function(err)
+      first = err
+    end)
+    reply({ err = "timed out" })
+    assert.are.equal("timed out", first)
+    assert.is_false(client.connected())
+
+    -- The probe answers after the failure. The attempt is already resolved, so
+    -- a late success must not resurrect the server state.
+    reply({ data = {} })
+    assert.is_false(client.connected())
+    assert.is_false(state.connected)
+  end)
+
   it("can retry after a failure", function()
     local reply = hold_api()
     local first

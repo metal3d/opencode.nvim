@@ -86,9 +86,18 @@ function M.connect(cb)
   end
 
   local function validate(server)
+    if finished then
+      return
+    end
     -- Probe the candidate explicitly: the shared client must stay unset until
     -- the server has actually answered.
     client.api("GET", "/api/info", nil, function(res)
+      -- The watchdog (or another failure) may already have flushed this
+      -- attempt. A late answer must not resurrect a server the caller was told
+      -- had timed out.
+      if finished then
+        return
+      end
       if res.err then
         flush(res.err)
         return
@@ -124,6 +133,10 @@ function M.connect(cb)
       return
     end
     discovery.start(function(start_err)
+      -- The attempt may have timed out while the service was starting.
+      if finished then
+        return
+      end
       if start_err then
         flush(start_err)
         return

@@ -8,6 +8,15 @@ Versioning is [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- HTTP `204 No Content` responses (permission replies, session view, waits) are
+  now treated as success instead of an invalid-JSON error.
+- The SSE stream is stopped on unsubscribe, and callbacks from a superseded
+  stream can no longer dispatch duplicate events or schedule extra reconnects.
+- A late connection-probe answer can no longer resurrect a server after the
+  connection attempt has already been reported as failed.
+
 ## [0.1.0] - 2026-09-22
 
 ### Added

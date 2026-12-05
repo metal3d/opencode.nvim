@@ -144,10 +144,21 @@ function M.api(method, path, body, cb, server)
       cb({ err = res.err, body = res.body, status = res.status })
       return
     end
-    local ok, data = pcall(vim.json.decode, res.body or "null", { luanil = { object = true } })
+    -- Several endpoints answer `204 No Content` (permission replies, session
+    -- view, waits). There is no JSON to decode, and decoding `""` raises:
+    -- treat an empty body as a successful response with no data.
+    if not res.body or res.body:match("^%s*$") then
+      cb({ data = nil, body = res.body, status = res.status })
+      return
+    end
+    local ok, data = pcall(vim.json.decode, res.body, { luanil = { object = true } })
     if not ok then
       cb({ err = "invalid JSON from API", body = res.body, status = res.status })
       return
+    end
+    -- A top-level `null` decodes to `vim.NIL`; callers expect a table or nil.
+    if data == vim.NIL then
+      data = nil
     end
     cb({ data = data, body = res.body, status = res.status })
   end)

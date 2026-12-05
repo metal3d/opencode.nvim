@@ -12,6 +12,11 @@ local M = {}
 M.subscribed = false
 --- Whether a stream is currently open.
 M.streaming = false
+--- The running curl process, when a stream is open.
+---@type vim.SystemObj?
+M.stream = nil
+--- Incremented on every connect/unsubscribe so stale callbacks are ignored.
+M.generation = 0
 --- Partial SSE bytes carried between chunks.
 M.buffer = ""
 --- Optional in-process handler.
@@ -39,17 +44,29 @@ end
 
 --- Open one SSE stream, re-arming on end while a subscription is still wanted.
 local function connect()
+  -- Every stream gets its own generation. `unsubscribe` and later reconnects
+  -- bump it, so callbacks from a stream that was killed (or superseded) can
+  -- never dispatch data or schedule an extra reconnection.
+  local generation = M.generation + 1
+  M.generation = generation
   M.streaming = true
   -- Drop any partial event left over from the previous (dead) connection.
   M.buffer = ""
-  client.stream("/api/event", {
+  M.stream = client.stream("/api/event", {
     on_data = function(chunk)
+      if generation ~= M.generation or not M.subscribed then
+        return
+      end
       -- Data flowing means the stream is healthy: reset the backoff.
       M.retry_ms = M.retry_initial_ms
       M.ingest(chunk)
     end,
     on_done = function()
+      if generation ~= M.generation then
+        return
+      end
       M.streaming = false
+      M.stream = nil
       if not M.subscribed then
         return
       end
@@ -62,7 +79,7 @@ local function connect()
         0,
         vim.schedule_wrap(function()
           M.retry_timer = nil
-          if M.subscribed and not M.streaming then
+          if generation == M.generation and M.subscribed and not M.streaming then
             connect()
           end
         end)
@@ -84,10 +101,22 @@ function M.subscribe()
   connect()
 end
 
---- Stop the subscription and cancel any pending reconnection.
+--- Stop the subscription, kill the stream and cancel any pending reconnection.
 function M.unsubscribe()
   M.subscribed = false
+  -- Bump the generation before killing: the exit callback of the stream we are
+  -- stopping must be treated as stale and never re-arm a retry.
+  M.generation = M.generation + 1
   cancel_retry()
+  local stream = M.stream
+  M.stream = nil
+  M.streaming = false
+  M.buffer = ""
+  if stream then
+    pcall(function()
+      stream:kill(15)
+    end)
+  end
 end
 
 --- Dispatch a decoded event to Neovim and the in-process handler.

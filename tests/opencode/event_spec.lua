@@ -1,3 +1,4 @@
+local client = require("opencode.client")
 local events = require("opencode.event")
 
 describe("event.ingest", function()
@@ -76,5 +77,74 @@ describe("event.ingest", function()
     vim.wait(100)
     assert.are.equal(1, #received)
     assert.are.equal("keep", received[1].type)
+  end)
+end)
+
+describe("event.subscribe lifecycle", function()
+  local real_stream
+  local streams
+
+  before_each(function()
+    real_stream = client.stream
+    streams = {}
+    -- Stop anything left by a previous test before installing the stub.
+    events.unsubscribe()
+    events.on_event = nil
+    events.filter = nil
+    events.buffer = ""
+    events.retry_ms = events.retry_initial_ms
+  end)
+
+  after_each(function()
+    events.unsubscribe()
+    client.stream = real_stream
+    events.on_event = nil
+    events.filter = nil
+    events.buffer = ""
+  end)
+
+  local function stub_stream()
+    client.stream = function(_, opts)
+      local stream = { killed = false }
+      function stream:kill()
+        self.killed = true
+      end
+      stream.opts = opts
+      streams[#streams + 1] = stream
+      return stream
+    end
+  end
+
+  it("kills the stream and ignores late data on unsubscribe", function()
+    stub_stream()
+    local received = {}
+    events.on_event = function(ev)
+      received[#received + 1] = ev
+    end
+
+    events.subscribe()
+    assert.are.equal(1, #streams)
+    events.unsubscribe()
+    assert.is_true(streams[1].killed)
+
+    -- A chunk that was already in flight must not reach the dispatcher.
+    streams[1].opts.on_data('data: {"type":"late"}\n\n')
+    vim.wait(100)
+    assert.are.equal(0, #received)
+  end)
+
+  it("does not let a stale stream re-arm a reconnect", function()
+    stub_stream()
+    events.subscribe()
+    local first = streams[1]
+    events.unsubscribe()
+    events.subscribe()
+    assert.are.equal(2, #streams)
+
+    -- The killed stream's exit callback arrives late; it must not schedule a
+    -- third connection.
+    first.opts.on_done()
+    assert.is_nil(events.retry_timer)
+    assert.are.equal(2, #streams)
   end)
 end)
