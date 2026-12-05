@@ -61,7 +61,6 @@ function M.connect(cb)
     if err then
       -- Never keep a half-validated (or dead) server around.
       client.set_server(nil)
-      client.tui = false
       state.connected = false
       events.unsubscribe()
     end
@@ -109,20 +108,18 @@ function M.connect(cb)
         -- events belonging to this instance's directory.
         events.filter = function(ev)
           local loc = ev.location and ev.location.directory
-          return loc == nil or loc == vim.fn.getcwd()
+          return loc == nil or session.same_directory(loc, vim.fn.getcwd())
         end
+        -- Keep the target on the discussion the TUI is actually viewing.
+        events.on_event = session.track
         events.subscribe()
       end
-      -- The server is validated: the watchdog has done its job and must not
-      -- abort a healthy server while the (optional) TUI probe runs.
+      -- The server is validated: the watchdog has done its job.
       if watchdog and not watchdog:is_closing() then
         watchdog:stop()
         watchdog:close()
       end
-      -- Detect legacy TUI control so prompts can target the active tab.
-      client.detect_tui(function()
-        flush(nil)
-      end)
+      flush(nil)
     end, server)
   end
 
@@ -188,6 +185,23 @@ end
 ---@param cb fun(err?: string)
 local function with_target(cb)
   M.ensure(cb)
+end
+
+--- Ensure a connection and point the target at the session the TUI is viewing.
+---
+--- A refresh failure is not fatal: the target `ensure` resolved is kept, so an
+--- API action still has a session to work with.
+---@param cb fun(err?: string)
+local function with_live_session(cb)
+  M.ensure(function(err)
+    if err then
+      cb(err)
+      return
+    end
+    session.refresh(vim.fn.getcwd(), function()
+      cb(nil)
+    end)
+  end)
 end
 
 --- Toggle the side terminal running the OpenCode application. When possible,
@@ -277,26 +291,12 @@ function M.append(placeholders)
   return true
 end
 
---- Send a prompt through the legacy TUI control (lands in the active tab).
----@param text string
----@param cb fun(result: { err?: string })
-local function tui_send(text, cb)
-  client.api("POST", "/tui/append-prompt", { text = text }, function(r1)
-    if r1.err then
-      cb({ err = r1.err })
-      return
-    end
-    client.api("POST", "/tui/execute-command", { command = "prompt.submit" }, function(r2)
-      cb(r2.err and { err = r2.err } or {})
-    end)
-  end)
-end
-
 --- Deliver a prompt to OpenCode.
 ---
 --- Prefers injecting into the running TUI terminal, so the text lands in the tab
---- the user is looking at. Falls back to `/tui/append-prompt` when available, or
---- to the v2 API targeting the owned session otherwise.
+--- the user is looking at. OpenCode v2 removed the `/tui/*` control endpoints, so
+--- there is no server-side composer API to fall back to: when pty injection is
+--- not possible, send through the v2 API to the session the TUI is viewing.
 ---@param text string
 ---@param cb fun(result: { err?: string })
 local function deliver(text, cb)
@@ -307,12 +307,10 @@ local function deliver(text, cb)
       cb({})
       return
     end
-    if client.tui then
-      tui_send(text, cb)
-      return
-    end
-    session.prompt(text, {}, function(res)
-      cb(res.err and { err = res.err } or {})
+    session.refresh(vim.fn.getcwd(), function()
+      session.prompt(text, {}, function(res)
+        cb(res.err and { err = res.err } or {})
+      end)
     end)
   end
   if spawned then
@@ -513,7 +511,7 @@ end
 
 --- Inspect the current session's file changes.
 function M.diff()
-  M.ensure(function(err)
+  with_live_session(function(err)
     if err then
       notify(err)
       return
@@ -535,7 +533,7 @@ end
 
 --- Compact the target session.
 function M.compact()
-  M.ensure(function(err)
+  with_live_session(function(err)
     if err then
       notify(err)
       return
@@ -550,7 +548,7 @@ end
 
 --- Interrupt the target session.
 function M.interrupt()
-  M.ensure(function(err)
+  with_live_session(function(err)
     if err then
       notify(err)
       return

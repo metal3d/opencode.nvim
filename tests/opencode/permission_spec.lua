@@ -98,3 +98,83 @@ describe("permission.prompt_pending", function()
     assert.is_truthy(notified and notified:find("no pending", 1, true))
   end)
 end)
+
+describe("permission.list", function()
+  local real_api
+
+  before_each(function()
+    real_api = client.api
+    session.set_target("ses_target")
+  end)
+
+  after_each(function()
+    client.api = real_api
+    session.set_target(nil)
+  end)
+
+  it("uses the location-wide route", function()
+    local paths = {}
+    client.api = function(_, path, _, cb)
+      paths[#paths + 1] = path
+      cb({ data = { data = { { id = "per_1", sessionID = "ses_x" } } } })
+    end
+
+    local got
+    permission.list(function(res)
+      got = res
+    end)
+
+    assert.are.equal(1, #got.data)
+    assert.is_truthy(paths[1]:find("/api/permission/request", 1, true))
+  end)
+
+  it("falls back to the target session when the location route fails", function()
+    local paths = {}
+    client.api = function(_, path, _, cb)
+      paths[#paths + 1] = path
+      if #paths == 1 then
+        cb({ err = "not found", status = 404 })
+      else
+        cb({ data = { data = { { id = "per_1" } } } })
+      end
+    end
+
+    local got
+    permission.list(function(res)
+      got = res
+    end)
+
+    assert.are.equal(1, #got.data)
+    assert.is_truthy(paths[2]:find("/api/session/ses_target/permission", 1, true))
+  end)
+end)
+
+describe("permission.reply", function()
+  local real_api
+
+  before_each(function()
+    real_api = client.api
+    session.set_target("ses_target")
+  end)
+
+  after_each(function()
+    client.api = real_api
+    session.set_target(nil)
+  end)
+
+  it("replies to the session that owns the request", function()
+    local path
+    client.api = function(_, p, _, cb)
+      path = p
+      cb({})
+    end
+
+    local got
+    permission.reply("per_1", "once", function(res)
+      got = res
+    end, "ses_owner")
+
+    assert.is_nil(got.err)
+    assert.is_truthy(path:find("/api/session/ses_owner/permission/per_1/reply", 1, true))
+  end)
+end)

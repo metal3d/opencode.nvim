@@ -80,4 +80,17 @@ describe("client.stream", function()
     assert.are.equal(204, got.status)
     assert.are.equal("", got.body)
   end)
+
+  it("disables curl URL globbing for bracketed query keys", function()
+    client.set_server({ url = "http://test", password = "p" })
+    local args
+    vim.system = function(a, _, cb)
+      args = a
+      cb({ code = 0, stdout = "\n200", stderr = "" })
+      return {}
+    end
+
+    client.request("GET", "/x?location[directory]=/work", nil, function() end)
+    assert.is_truthy(table.concat(args, " "):find(" -g ", 1, true))
+  end)
 end)

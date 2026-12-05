@@ -12,8 +12,8 @@ in a side terminal and drives it over OpenCode's **v2 HTTP API** (REST + SSE).
 
 One keymap opens the actual `opencode` TUI in a split — left or right — while the
 plugin's prompts and reviews land in the running session, so they reach whatever
-tab you are looking at. No embedded TUI reimplementation, no legacy `/tui/*`
-endpoints, no Lua dependencies.
+tab you are looking at. No embedded TUI reimplementation, no `/tui/*` dependency
+(OpenCode v2 removed those endpoints), no Lua dependencies.
 
 > **Using OpenCode V1?** This plugin targets the v2 API and will not work on V1.
 > Use [nickjvandyke/opencode.nvim](https://github.com/nickjvandyke/opencode.nvim)
@@ -292,16 +292,28 @@ written to `service.json` (in `$XDG_STATE_HOME/opencode` or
 every request with HTTP basic auth. If no registration exists, it starts the
 service with `opencode service start`.
 
-### Targeting the active tab
+### Targeting the active discussion
 
-OpenCode exposes **no API for the TUI's active tab**, and several tabs — each
-with its own session — can be open on the same project. The API can only target
-a session id: `/api/session/active` lists sessions that are *processing*, not the
-one you are looking at. So the plugin **types prompts into the running TUI** and
-submits them there, so they always land in the **active OpenCode tab**.
+OpenCode exposes **no API for the TUI's focused tab**, and several tabs — each
+with its own session — can be open on the same project. `/api/session/active`
+only lists sessions that are *processing*, not the one you are looking at.
 
-If no local TUI terminal is available, it falls back to the v2 API targeting the
-session the plugin owns (`session.mode`).
+OpenCode v2 also **removed the legacy `/tui/*` control endpoints**
+(`/tui/append-prompt`, `/tui/execute-command`, `/tui/publish`). The TUI still
+consumes the internal `tui.prompt.append` event, but there is no publisher for it
+anymore, so there is no server-side composer API to pre-fill or submit the active
+prompt. The plugin therefore **types prompts into the running TUI** (pty): that is
+the only way to target the tab you are looking at and to pre-fill without
+submitting.
+
+For session-scoped actions (diff, permissions, compact, interrupt), the plugin
+follows the session OpenCode marks as **viewed** (`time.viewed` and the
+`session.viewed` event). That is the closest signal to "the discussion I am
+reading": it is updated when the TUI displays a session, not by a dedicated
+focused-tab API. A session chosen explicitly is never overridden.
+
+If no local TUI terminal is available, prompts fall back to the v2 API targeting
+the session the plugin follows (`session.mode`).
 
 ### Reloading edits
 

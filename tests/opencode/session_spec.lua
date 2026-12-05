@@ -147,6 +147,222 @@ describe("session.ensure", function()
   end)
 end)
 
+describe("session.refresh", function()
+  local real_api
+
+  before_each(function()
+    real_api = client.api
+    session.set_target(nil)
+    session.children = {}
+    vim.g.opencode_opts = nil
+    config.opts = nil
+  end)
+
+  after_each(function()
+    client.api = real_api
+    session.set_target(nil)
+    session.children = {}
+    vim.g.opencode_opts = nil
+    config.opts = nil
+  end)
+
+  it("adopts the most recently viewed session and excludes archives", function()
+    local calls = {}
+    client.api = function(_, path, _, cb)
+      calls[#calls + 1] = path
+      cb({
+        data = {
+          data = {
+            { id = "ses_old", location = { directory = "/work" }, time = { viewed = 10 } },
+            { id = "ses_new", location = { directory = "/work" }, time = { viewed = 20 } },
+          },
+        },
+      })
+    end
+
+    local got
+    session.refresh("/work", function(res)
+      got = res.session
+    end)
+
+    assert.are.equal("ses_new", got)
+    assert.is_truthy(calls[1]:find("archived=false", 1, true))
+  end)
+
+  it("keeps an explicit target without querying", function()
+    session.set_target("ses_manual")
+    local calls = 0
+    client.api = function()
+      calls = calls + 1
+    end
+
+    local got
+    session.refresh("/work", function(res)
+      got = res.session
+    end)
+
+    assert.are.equal("ses_manual", got)
+    assert.are.equal(0, calls)
+  end)
+
+  it("keeps the dedicated target in 'new' mode", function()
+    vim.g.opencode_opts = { session = { mode = "new" } }
+    config.opts = nil
+    session.set_target(nil)
+    local calls = 0
+    client.api = function()
+      calls = calls + 1
+    end
+
+    local got
+    session.refresh("/work", function(res)
+      got = res.session
+    end)
+
+    assert.is_nil(got)
+    assert.are.equal(0, calls)
+  end)
+
+  it("drops a target from another directory when none matches", function()
+    session.set_target("ses_auto", "/other")
+    session.explicit = false
+    client.api = function(_, _, _, cb)
+      cb({ data = { data = {} } })
+    end
+
+    local got
+    session.refresh("/work", function(res)
+      got = res.session
+    end)
+
+    assert.is_nil(got)
+    assert.is_nil(session.get_target())
+  end)
+end)
+
+describe("session.track", function()
+  before_each(function()
+    session.set_target(nil)
+    session.children = {}
+    vim.g.opencode_opts = nil
+    config.opts = nil
+  end)
+
+  after_each(function()
+    session.set_target(nil)
+    session.children = {}
+    vim.g.opencode_opts = nil
+    config.opts = nil
+  end)
+
+  it("follows session.viewed for the current directory", function()
+    session.set_target(nil)
+    session.track({
+      type = "session.viewed",
+      data = { sessionID = "ses_viewed", idle = 1 },
+      location = { directory = vim.fn.getcwd() },
+    })
+    assert.are.equal("ses_viewed", session.get_target())
+  end)
+
+  it("does not override an explicit target", function()
+    session.set_target("ses_manual")
+    session.track({
+      type = "session.viewed",
+      data = { sessionID = "ses_other" },
+      location = { directory = vim.fn.getcwd() },
+    })
+    assert.are.equal("ses_manual", session.get_target())
+  end)
+
+  it("ignores events from another directory", function()
+    session.set_target(nil)
+    session.track({
+      type = "session.viewed",
+      data = { sessionID = "ses_other" },
+      location = { directory = "/elsewhere" },
+    })
+    assert.is_nil(session.get_target())
+  end)
+
+  it("ignores child sessions", function()
+    session.set_target(nil)
+    session.track({
+      type = "session.created",
+      data = { sessionID = "ses_child", info = { parentID = "ses_parent" } },
+      location = { directory = vim.fn.getcwd() },
+    })
+    session.track({
+      type = "session.inbox.enqueued",
+      data = { sessionID = "ses_child", item = { type = "user" } },
+      location = { directory = vim.fn.getcwd() },
+    })
+    assert.is_nil(session.get_target())
+  end)
+
+  it("follows a user prompt enqueued from the TUI", function()
+    session.set_target(nil)
+    session.track({
+      type = "session.inbox.enqueued",
+      data = { sessionID = "ses_prompt", item = { type = "user" } },
+      location = { directory = vim.fn.getcwd() },
+    })
+    assert.are.equal("ses_prompt", session.get_target())
+  end)
+
+  it("keeps the dedicated target in 'new' mode", function()
+    vim.g.opencode_opts = { session = { mode = "new" } }
+    config.opts = nil
+    session.set_target(nil)
+    session.track({
+      type = "session.viewed",
+      data = { sessionID = "ses_other" },
+      location = { directory = vim.fn.getcwd() },
+    })
+    assert.is_nil(session.get_target())
+  end)
+end)
+
+describe("session.prompt options", function()
+  local real_api
+
+  before_each(function()
+    real_api = client.api
+    session.set_target("ses_x")
+  end)
+
+  after_each(function()
+    client.api = real_api
+    session.set_target(nil)
+  end)
+
+  it("forwards delivery, resume, id, skills and attachments", function()
+    local body
+    client.api = function(_, _, b, cb)
+      body = b
+      cb({})
+    end
+
+    local got
+    session.prompt("hi", {
+      delivery = "queue",
+      resume = false,
+      id = "msg_1",
+      skills = { { id = "sk" } },
+      files = { { uri = "file:///tmp/x" } },
+    }, function(res)
+      got = res
+    end)
+
+    assert.is_nil(got.err)
+    assert.are.equal("queue", body.delivery)
+    assert.is_false(body.resume)
+    assert.are.equal("msg_1", body.id)
+    assert.are.same({ { id = "sk" } }, body.skills)
+    assert.are.same({ { uri = "file:///tmp/x" } }, body.files)
+  end)
+end)
+
 describe("session.create", function()
   local real_api
 

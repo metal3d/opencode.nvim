@@ -7,36 +7,53 @@ local session = require("opencode.session")
 
 local M = {}
 
---- List pending permission requests for the target session.
+--- List pending permission requests for the current location.
+---
+--- The location-wide route does not depend on the target session, so permissions
+--- are still surfaced after the TUI moved to another discussion. Older servers
+--- that do not expose it fall back to the target session's list.
 ---@param cb fun(result: { data?: table[], err?: string })
 function M.list(cb)
-  if not session.get_target() then
-    cb({ data = {} })
-    return
-  end
-  client.api("GET", "/api/session/" .. session.get_target() .. "/permission", nil, function(res)
-    if res.err then
+  local path = "/api/permission/request?location[directory]=" .. vim.uri_encode(vim.fn.getcwd())
+  client.api("GET", path, nil, function(res)
+    if not res.err then
+      cb({ data = (res.data and res.data.data) or {} })
+      return
+    end
+    local target = session.get_target()
+    if not target then
       cb({ err = res.err })
       return
     end
-    local data = (res.data and res.data.data) or {}
-    cb({ data = data })
+    client.api("GET", "/api/session/" .. target .. "/permission", nil, function(fallback)
+      if fallback.err then
+        cb({ err = fallback.err })
+        return
+      end
+      cb({ data = (fallback.data and fallback.data.data) or {} })
+    end)
   end)
 end
 
 --- Reply to a permission request.
+---
+--- `session_id` is the session that owns the request (taken from
+--- `Permission.Request.sessionID`). It keeps the reply correct when the current
+--- target is stale; it defaults to the target for compatibility.
 ---@param requestID string
 ---@param decision "once" | "always" | "reject"
 ---@param cb? fun(result: { err?: string })
-function M.reply(requestID, decision, cb)
+---@param session_id? string
+function M.reply(requestID, decision, cb, session_id)
   cb = cb or function() end
-  if not session.get_target() then
+  local target = session_id or session.get_target()
+  if not target then
     cb({ err = "no active session" })
     return
   end
   client.api(
     "POST",
-    "/api/session/" .. session.get_target() .. "/permission/" .. requestID .. "/reply",
+    "/api/session/" .. target .. "/permission/" .. requestID .. "/reply",
     { decision = decision },
     function(res)
       if res.err then
@@ -69,7 +86,7 @@ function M.ask(request, cb)
         vim.notify("opencode: " .. res.err, vim.log.levels.ERROR)
       end
       cb(true)
-    end)
+    end, request.sessionID)
   end)
 end
 

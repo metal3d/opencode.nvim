@@ -8,6 +8,29 @@ Versioning is [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Session-scoped actions now follow the session OpenCode marks as viewed
+  (`time.viewed` / `session.viewed`), including prompts sent from the TUI. Child
+  (subagent) sessions are ignored.
+- `session.prompt()` accepts `delivery` (`steer` / `queue`), `resume`, `id`,
+  `skills` and attachment tables (`{ uri = ... }`).
+- Permissions are listed from the location-wide endpoint, and replies use the
+  session that owns the request, so they stay correct when the target moved.
+
+### Changed
+
+- Archived sessions are excluded from automatic target resolution and from the
+  session picker.
+- An explicitly chosen session is never overridden by viewed-session tracking.
+
+### Removed
+
+- Legacy `/tui/*` detection and the `/tui/append-prompt` fallback. OpenCode v2
+  removed `/tui/append-prompt`, `/tui/execute-command` and `/tui/publish`; its
+  internal `tui.prompt.append` event remains but has no publisher, so pty is the
+  only composer injection.
+
 ### Fixed
 
 - HTTP `204 No Content` responses (permission replies, session view, waits) are
@@ -16,6 +39,9 @@ Versioning is [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stream can no longer dispatch duplicate events or schedule extra reconnects.
 - A late connection-probe answer can no longer resurrect a server after the
   connection attempt has already been reported as failed.
+- `session.get()` unwraps the API `{ data = ... }` envelope.
+- curl no longer interprets bracketed query keys (`location[directory]`) as URL
+  globs.
 
 ## [0.1.0] - 2026-09-22
 

@@ -16,6 +16,8 @@ M.target = nil
 M.directory = nil
 -- Whether the target was chosen by the user (kept across directory changes).
 M.explicit = false
+-- Sessions created as subagents, which must never become the user's target.
+M.children = {}
 
 ---@param id string?
 ---@param directory? string Directory the session belongs to (defaults to cwd).
@@ -39,11 +41,89 @@ function M.get_target()
   return M.target
 end
 
+--- Compare two directories, resolving symbolic links when possible.
+---
+--- The server and the editor can reach the same project through different
+--- symlinks (`/link/proj` vs `/mnt/proj`), so a plain string comparison would
+--- miss events or re-resolve the target spuriously.
+---@param a string?
+---@param b string?
+---@return boolean
+function M.same_directory(a, b)
+  if type(a) ~= "string" or type(b) ~= "string" then
+    return a == b
+  end
+  local function canonical(path)
+    local ok, real = pcall(vim.uv.fs_realpath, path)
+    local resolved = (ok and real) or vim.fn.resolve(path)
+    if not resolved or resolved == "" then
+      resolved = path
+    end
+    return resolved:gsub("/$", "")
+  end
+  return canonical(a) == canonical(b)
+end
+
+--- Adopt the session the TUI is showing or prompting in.
+---
+--- OpenCode exposes no focused-tab API. `session.viewed` is the server's closest
+--- signal ("the session the user just read"), and `session.inbox.enqueued` /
+--- `session.execution.started` cover prompts sent from the TUI. Child
+--- (subagent) sessions are ignored so the target stays on the user's discussion.
+---@param ev table
+function M.track(ev)
+  if type(ev) ~= "table" then
+    return
+  end
+  -- Decoded SSE fields can be `vim.NIL` (JSON null), which is truthy but not
+  -- indexable. Only trust table payloads.
+  local data = type(ev.data) == "table" and ev.data or {}
+  if ev.type == "session.created" then
+    local info = type(data.info) == "table" and data.info or {}
+    if type(data.sessionID) == "string" and type(info.parentID) == "string" then
+      M.children[data.sessionID] = true
+    end
+    return
+  end
+  if ev.type == "session.deleted" then
+    if type(data.sessionID) == "string" then
+      M.children[data.sessionID] = nil
+    end
+    return
+  end
+
+  local mode = require("opencode.config").get().session.mode
+  if M.explicit or mode == "new" then
+    return
+  end
+
+  local id
+  if ev.type == "session.viewed" then
+    id = data.sessionID
+  elseif ev.type == "session.inbox.enqueued" then
+    local item = type(data.item) == "table" and data.item or {}
+    if item.type == "user" then
+      id = data.sessionID
+    end
+  elseif ev.type == "session.execution.started" then
+    id = data.sessionID
+  end
+  if type(id) ~= "string" or M.children[id] then
+    return
+  end
+
+  local directory = type(ev.location) == "table" and ev.location.directory or nil
+  if not directory or not M.same_directory(directory, vim.fn.getcwd()) then
+    return
+  end
+  adopt(id, directory)
+end
+
 --- Whether the current target can be used for `directory` without re-resolving.
 ---@param directory string
 ---@return boolean
 function M.matches(directory)
-  return M.target ~= nil and (M.explicit or M.directory == directory)
+  return M.target ~= nil and (M.explicit or (M.directory ~= nil and M.same_directory(M.directory, directory)))
 end
 
 --- Clear the target when the server says the session no longer exists.
@@ -82,7 +162,7 @@ end
 --- filtering (used by `ensure`) is essential to avoid missing an older session
 --- for the current project.
 ---@param cb fun(result: { data?: table[], cursor?: table, err?: string })
----@param opts? { directory?: string, limit?: integer, cursor?: string, order?: string }
+---@param opts? { directory?: string, limit?: integer, cursor?: string, order?: string, archived?: boolean }
 function M.list(cb, opts)
   opts = opts or {}
   local query = {}
@@ -97,6 +177,9 @@ function M.list(cb, opts)
   end
   if opts.directory then
     query[#query + 1] = "directory=" .. vim.uri_encode(opts.directory)
+  end
+  if opts.archived ~= nil then
+    query[#query + 1] = "archived=" .. (opts.archived and "true" or "false")
   end
   local path = "/api/session"
   if #query > 0 then
@@ -114,9 +197,10 @@ function M.list(cb, opts)
   end)
 end
 
---- List every session by following the API cursor.
+--- List every active session by following the API cursor.
 ---
 --- Used by the session picker, which must not be limited to the first page.
+--- Archived sessions are excluded: they are not valid switch targets.
 ---@param cb fun(result: { data?: table[], err?: string })
 ---@param cap? integer Safety bound on the number of sessions collected.
 function M.list_all(cb, cap)
@@ -137,7 +221,7 @@ function M.list_all(cb, cap)
       else
         cb({ data = all })
       end
-    end, { limit = 50, cursor = cursor })
+    end, { limit = 50, cursor = cursor, archived = false })
   end
   page(nil)
 end
@@ -166,7 +250,7 @@ end
 ---@param cb fun(result: { session?: string, err?: string })
 function M.ensure(directory, cb)
   if M.target then
-    if M.explicit or M.directory == directory then
+    if M.explicit or (M.directory ~= nil and M.same_directory(M.directory, directory)) then
       cb({ session = M.target })
       return
     end
@@ -196,7 +280,7 @@ function M.ensure(directory, cb)
     end
     local matches = {}
     for _, s in ipairs(list.data or {}) do
-      if s and (s.location or {}).directory == directory then
+      if s and M.same_directory((s.location or {}).directory, directory) then
         matches[#matches + 1] = s
       end
     end
@@ -209,7 +293,45 @@ function M.ensure(directory, cb)
       return
     end
     create()
-  end, { directory = directory, limit = 50 })
+  end, { directory = directory, limit = 50, archived = false })
+end
+
+--- Re-resolve the target from the session the TUI is viewing.
+---
+--- Unlike `ensure`, this never creates a session: it only adopts the most
+--- recently viewed session for `directory`. A failed refresh is not fatal for
+--- callers; they keep the target `ensure` already resolved.
+---@param directory string
+---@param cb? fun(result: { session?: string, err?: string })
+function M.refresh(directory, cb)
+  cb = cb or function() end
+  if M.explicit or require("opencode.config").get().session.mode == "new" then
+    cb({ session = M.target })
+    return
+  end
+  M.list(function(res)
+    if res.err then
+      cb({ err = res.err })
+      return
+    end
+    local matches = {}
+    for _, s in ipairs(res.data or {}) do
+      if s and M.same_directory((s.location or {}).directory, directory) then
+        matches[#matches + 1] = s
+      end
+    end
+    if #matches > 0 then
+      table.sort(matches, function(a, b)
+        return recency(a) > recency(b)
+      end)
+      adopt(matches[1].id, directory)
+    elseif not M.directory or not M.same_directory(M.directory, directory) then
+      -- The cached target belongs to another directory; do not let it leak
+      -- into API actions for this one.
+      adopt(nil, nil)
+    end
+    cb({ session = M.target })
+  end, { directory = directory, limit = 50, archived = false })
 end
 
 --- Fetch the metadata of the target session.
@@ -225,7 +347,7 @@ function M.get(cb)
       cb({ err = res.err })
       return
     end
-    cb({ data = res.data or {} })
+    cb({ data = (res.data and res.data.data) or {} })
   end)
 end
 
@@ -247,8 +369,12 @@ function M.messages(cb)
 end
 
 --- Send a prompt to the target session.
+---
+--- `files` entries are `PromptInput.FileAttachment` objects (`{ uri = ... }`),
+--- not plain paths, as the v2 API expects. `delivery` defaults to the server's
+--- `steer`; `resume = false` only queues the message in the inbox.
 ---@param text string
----@param opts? { files?: table[], agents?: string[] }
+---@param opts? { files?: table[], agents?: string[], skills?: table[], delivery?: "steer"|"queue", resume?: boolean, id?: string }
 ---@param cb? fun(result: { err?: string })
 function M.prompt(text, opts, cb)
   opts = opts or {}
@@ -263,6 +389,18 @@ function M.prompt(text, opts, cb)
   end
   if opts.agents and #opts.agents > 0 then
     body.agents = opts.agents
+  end
+  if opts.skills and #opts.skills > 0 then
+    body.skills = opts.skills
+  end
+  if opts.delivery then
+    body.delivery = opts.delivery
+  end
+  if opts.resume ~= nil then
+    body.resume = opts.resume
+  end
+  if opts.id then
+    body.id = opts.id
   end
   client.api("POST", "/api/session/" .. M.target .. "/prompt", body, function(res)
     if res.err then
