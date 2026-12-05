@@ -27,14 +27,15 @@ tab you are looking at. No embedded TUI reimplementation, no `/tui/*` dependency
 - **OpenCode on the side** — a keymap toggles a split (left or right) running
   the real `opencode` app in a Neovim terminal. The instance stays alive between
   toggles.
-- **Prompts land in the active tab** — review/fix/explain inject into the running
-  TUI terminal, so they target whatever tab you are looking at.
+- **Prompts land in the active tab** — review/fix/explain/document/test inject
+  into the running TUI terminal, so they target whatever tab you are looking at.
 - **Drive via the v2 API** — session discovery, events, permissions and diffs use
   the OpenCode HTTP API.
 - **Review / fix / explain / document / test** — send `@this` /
-  `@diagnostics` prompts with one key.
-- **Editor context placeholders** — `@this`, `@selection`, `@buffer`, `@file`,
-  `@diagnostics`.
+  `@diagnostics` prompts with one key, including a focused fix for the
+  diagnostic under the cursor.
+- **Editor context placeholders** — `@this`, `@selection`, `@buffer`,
+  `@buffers`, `@file`, `@diagnostics`, `@diagnostic`.
 - **Live events** — subscribes to the SSE feed and dispatches
   `OpencodeEvent:<type>` User autocmds.
 - **Permissions** — surfaces OpenCode permission requests and sends your
@@ -127,6 +128,7 @@ require("opencode").setup({
     review = "Review @this for correctness and readability.",
     audit = "Audit @this for bugs, edge cases and security issues.",
     fix = "Fix @diagnostics",
+    fix_this = "Fix @diagnostic",
     explain = "Explain @this and its context.",
     document = "Add comments documenting @this.",
     test = "Add tests for @this.",
@@ -159,6 +161,7 @@ Two ways to bind keys:
 | `<leader>ocA` | add the context to the prompt (no submit) |
 | `<leader>ocr` | review `@this` |
 | `<leader>ocf` | fix `@diagnostics` |
+| `<leader>ocF` | fix the diagnostic under the cursor |
 | `<leader>oce` | explain `@this` |
 | `<leader>ocu` | audit `@this` |
 | `<leader>ocs` | switch session |
@@ -181,9 +184,9 @@ keys = {
 }
 ```
 
-Valid action ids: `toggle`, `ask`, `review`, `audit`, `fix`, `explain`,
-`document`, `test`, `commit`, `session`, `diff`, `permissions`, `compact`,
-`interrupt`.
+Valid action ids: `toggle`, `ask`, `review`, `audit`, `fix`, `fix_this`,
+`explain`, `document`, `test`, `commit`, `session`, `diff`, `permissions`,
+`compact`, `interrupt`.
 
 ## Usage
 
@@ -194,6 +197,7 @@ Valid action ids: `toggle`, `ask`, `review`, `audit`, `fix`, `explain`,
 | `:OpencodeAdd`      | Add the current context to the prompt (no submit) |
 | `:OpencodeReview`   | Send "Review @this"                    |
 | `:OpencodeFix`      | Send "Fix @diagnostics"                |
+| `:OpencodeFixThis`  | Fix the diagnostic under the cursor    |
 | `:OpencodeExplain`  | Send "Explain @this"                   |
 | `:OpencodeDocument` | Send "Add comments documenting @this"  |
 | `:OpencodeTest`     | Send "Add tests for @this"             |
@@ -240,8 +244,8 @@ Terminal mode:
   before sending. Requires a live panel (the v2 API cannot fill a prompt without
   processing it). Defaults to `@this`; warns and does nothing without one.
 - `prompt(text)` — send a prompt, expanding context placeholders.
-- `review()` / `fix()` / `explain()` / `document()` / `test()` — run a named
-  prompt.
+- `review()` / `fix()` / `fix_this()` / `explain()` / `document()` / `test()` —
+  run a named prompt. `fix_this()` targets only the diagnostic under the cursor.
 - `send()` — send the current line.
 - `command([id])` — action palette, or run an action by id.
 - `session()` — list and switch sessions.
@@ -266,6 +270,7 @@ OpenCode gathers the file content from disk, so save your buffers first.
 | `@buffers`      | Every listed buffer                                              |
 | `@file`         | The current file                                                 |
 | `@diagnostics`  | Diagnostics in the buffer (or selection) as a reference list     |
+| `@diagnostic`   | The diagnostic under (or nearest to) the cursor, with its message |
 
 A reference looks like `lua/opencode/init.lua:L10:C1-L25` (relative to the
 working directory), which OpenCode resolves against the filesystem.
@@ -389,9 +394,9 @@ Neither project is a subset of the other; they simply make different bets.
 | Pre-fill without sending | not offered | `append()` |
 | Side terminal | delegated to your own `server.start` (default `term://opencode`; snacks.terminal, etc. are examples) | built in: position, size, open mode, auto Terminal mode, full `<C-w>` window prefix |
 | Server | any local or remote server via `server.url` (string or function) | discovered local service, or an explicit `server.url`; connecting to other servers is planned |
-| Contexts | `@this` `@buffer` `@buffers` `@diagnostics` `@marks` `@quickfix` `@visible` | `@this` `@selection` `@buffer` `@buffers` `@file` `@diagnostics` |
+| Contexts | `@this` `@buffer` `@buffers` `@diagnostics` `@marks` `@quickfix` `@visible` | `@this` `@selection` `@buffer` `@buffers` `@file` `@diagnostics` `@diagnostic` |
 | Named prompts | diagnostics, document, explain, fix, implement, optimize, review, test | review, audit, fix, explain, document, test, commit |
-| Diagnostics | `@diagnostics` context + `fix` prompt | `@diagnostics` context + `fix` prompt |
+| Diagnostics | `@diagnostics` context + `fix` prompt | `@diagnostics` + `@diagnostic` contexts, `fix` / `fix_this` prompts |
 | OpenCode commands | runs registered commands | action palette |
 | Edit review | side-by-side `diffpatch`, accept/reject whole or per hunk | read-only session diff preview |
 | Ask input | `vim.ui.input`, optional snacks enhancements | built-in floating popup |

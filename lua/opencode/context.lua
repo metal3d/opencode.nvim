@@ -226,6 +226,80 @@ function M.diagnostics()
   return table.concat(lines, "\n")
 end
 
+--- Find the diagnostic nearest to the cursor on its line (or spanning it).
+---
+--- Diagnostics are 0-based; the cursor column is a 0-based byte index. A
+--- diagnostic whose range contains the cursor wins; otherwise the closest one
+--- on the same line is chosen, so positioning anywhere on the line is enough.
+---@param buf integer
+---@param line integer 0-based line
+---@param col integer 0-based byte column
+---@return table?
+local function diagnostic_at(buf, line, col)
+  local best, best_distance
+  for _, d in ipairs(vim.diagnostic.get(buf)) do
+    local start_line = d.lnum or 0
+    local end_line = d.end_lnum or start_line
+    if line >= start_line and line <= end_line then
+      local start_col = d.col or 0
+      local end_col = d.end_col or start_col
+      local distance
+      if line == start_line and line == end_line then
+        if col >= start_col and col <= end_col then
+          distance = 0
+        else
+          distance = math.min(math.abs(col - start_col), math.abs(col - end_col))
+        end
+      elseif line == start_line then
+        distance = col < start_col and (start_col - col) or 0
+      elseif line == end_line then
+        distance = col > end_col and (col - end_col) or 0
+      else
+        distance = 0
+      end
+      if not best or distance < best_distance then
+        best, best_distance = d, distance
+      end
+    end
+  end
+  return best
+end
+
+--- Reference and message for the diagnostic under (or nearest) the cursor.
+---
+--- Unlike `@diagnostics`, this targets a single diagnostic so a "fix this"
+--- prompt stays focused. Returns nil when the cursor line has no file-backed
+--- diagnostic.
+---@return string?
+function M.diagnostic()
+  local buf = vim.api.nvim_get_current_buf()
+  local path = vim.api.nvim_buf_get_name(buf)
+  if path == "" or not vim.uv.fs_stat(path) then
+    return nil
+  end
+  local cursor = vim.api.nvim_win_get_cursor(0)
+  local d = diagnostic_at(buf, cursor[1] - 1, cursor[2])
+  if not d then
+    return nil
+  end
+
+  local ref = M.format({
+    buf = buf,
+    from = { (d.lnum or 0) + 1, (d.col or 0) + 1 },
+    to = { (d.end_lnum or d.lnum or 0) + 1, (d.end_col or d.col or 0) + 1 },
+  })
+  if not ref then
+    return nil
+  end
+
+  local source = d.source or "unknown"
+  local message = vim.trim((d.message or ""):gsub("%s+", " "))
+  if message == "" then
+    return ("%s (%s)"):format(ref, source)
+  end
+  return ("%s (%s): %s"):format(ref, source, message)
+end
+
 -- Placeholder name -> reference producer.
 local handlers = {
   this = M.this,
@@ -234,6 +308,7 @@ local handlers = {
   buffers = M.buffers,
   file = M.file,
   diagnostics = M.diagnostics,
+  diagnostic = M.diagnostic,
 }
 
 --- Placeholder names, longest first so `@buffers` is never shadowed by

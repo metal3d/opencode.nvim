@@ -39,6 +39,36 @@ describe("context", function()
       assert.is_truthy(contains(out, "use %d"))
     end)
 
+    it("references the diagnostic under the cursor", function()
+      new_file("diag_cursor.lua", { "local a = 12345", "local b = 2" })
+      vim.diagnostic.set(vim.api.nvim_create_namespace("spec"), 0, {
+        { lnum = 0, col = 0, end_lnum = 0, end_col = 5, message = "first", source = "spec" },
+        { lnum = 0, col = 10, end_lnum = 0, end_col = 13, message = "second", source = "spec" },
+      })
+      vim.api.nvim_win_set_cursor(0, { 1, 11 })
+      local out = ctx.render("@diagnostic")
+      assert.is_truthy(contains(out, "diag_cursor.lua:L1:C11-L1:C14"))
+      assert.is_truthy(contains(out, "second"))
+      assert.is_falsy(contains(out, "first"))
+    end)
+
+    it("picks the nearest diagnostic on the cursor line", function()
+      new_file("diag_nearest.lua", { "abcdefgh" })
+      vim.diagnostic.set(vim.api.nvim_create_namespace("spec"), 0, {
+        { lnum = 0, col = 0, end_lnum = 0, end_col = 1, message = "left", source = "spec" },
+        { lnum = 0, col = 5, end_lnum = 0, end_col = 6, message = "right", source = "spec" },
+      })
+      vim.api.nvim_win_set_cursor(0, { 1, 4 })
+      local out = ctx.render("@diagnostic")
+      assert.is_truthy(contains(out, "right"))
+      assert.is_falsy(contains(out, "left"))
+    end)
+
+    it("drops @diagnostic when nothing is under the cursor", function()
+      new_file("diag_none.lua", { "x" })
+      assert.are.equal("", ctx.render("@diagnostic"))
+    end)
+
     it("does not shadow @buffers with @buffer", function()
       new_file("a.lua", { "a" })
       new_file("b.lua", { "b" })

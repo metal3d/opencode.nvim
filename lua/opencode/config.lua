@@ -82,6 +82,7 @@ local defaults = {
     review = "Review @this for correctness and readability.",
     audit = "Audit @this for bugs, edge cases and security issues.",
     fix = "Fix @diagnostics",
+    fix_this = "Fix @diagnostic",
     explain = "Explain @this and its context.",
     document = "Add comments documenting @this.",
     test = "Add tests for @this.",

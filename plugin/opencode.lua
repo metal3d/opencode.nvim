@@ -70,6 +70,10 @@ user_cmd("OpencodeFix", function()
   oc().fix()
 end, { desc = "Fix the current diagnostics" })
 
+user_cmd("OpencodeFixThis", function()
+  oc().fix_this()
+end, { desc = "Fix the diagnostic under the cursor" })
+
 user_cmd("OpencodeExplain", function()
   oc().explain()
 end, { desc = "Explain the current context" })

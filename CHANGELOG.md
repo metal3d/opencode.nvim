@@ -18,6 +18,8 @@ Versioning is [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Permissions are listed from the location-wide endpoint, and replies use the
   session that owns the request, so they stay correct when the target moved.
 - `document()` / `test()` actions and `:OpencodeDocument` / `:OpencodeTest`.
+- `@diagnostic` placeholder and `fix_this()` / `<leader>ocF` /
+  `:OpencodeFixThis` to fix only the diagnostic under the cursor.
 
 ### Changed
 

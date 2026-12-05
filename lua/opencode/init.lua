@@ -405,6 +405,11 @@ function M.fix()
   run_prompt("fix")
 end
 
+--- Fix only the diagnostic under the cursor.
+function M.fix_this()
+  run_prompt("fix_this")
+end
+
 function M.explain()
   run_prompt("explain")
 end
@@ -439,6 +444,7 @@ function M.command(action)
     { id = "review", label = "Review @this" },
     { id = "audit", label = "Audit @this" },
     { id = "fix", label = "Fix @diagnostics" },
+    { id = "fix_this", label = "Fix the diagnostic under the cursor" },
     { id = "explain", label = "Explain @this" },
     { id = "document", label = "Document @this" },
     { id = "test", label = "Add tests for @this" },
@@ -472,6 +478,8 @@ function M.command(action)
     return M.audit()
   elseif action == "fix" then
     return M.fix()
+  elseif action == "fix_this" then
+    return M.fix_this()
   elseif action == "explain" then
     return M.explain()
   elseif action == "document" then

@@ -10,7 +10,7 @@ end
 
 describe("opencode.setup", function()
   local plug = "<Plug>(opencode-test-action)"
-  local leader_maps = { ",occ", ",oct", ",oca", ",ocr", ",ocf", ",oce", ",ocu", ",ocs", ",ocd", ",ocg" }
+  local leader_maps = { ",occ", ",oct", ",oca", ",ocr", ",ocf", ",ocF", ",oce", ",ocu", ",ocs", ",ocd", ",ocg" }
 
   after_each(function()
     del(plug)
@@ -46,6 +46,7 @@ describe("opencode.setup", function()
     assert.is_true(vim.fn.maparg(",oct", "n") ~= "")
     assert.is_true(vim.fn.maparg(",oca", "x") ~= "")
     assert.is_true(vim.fn.maparg(",ocr", "x") ~= "")
+    assert.is_true(vim.fn.maparg(",ocF", "n") ~= "") -- fix this diagnostic
     assert.is_true(vim.fn.maparg(",ocd", "n") ~= "")
     assert.is_true(vim.fn.maparg(",ocg", "n") ~= "") -- propose a commit
   end)
@@ -131,6 +132,23 @@ describe("opencode.document / opencode.test", function()
     end
     oc.command("test")
     oc.test = real
+    assert.is_true(called)
+  end)
+end)
+
+describe("opencode.fix_this", function()
+  it("ships a default fix_this prompt", function()
+    assert.is_truthy(config.defaults.prompts.fix_this)
+  end)
+
+  it("routes the fix_this action", function()
+    local real = oc.fix_this
+    local called = false
+    oc.fix_this = function()
+      called = true
+    end
+    oc.command("fix_this")
+    oc.fix_this = real
     assert.is_true(called)
   end)
 end)
