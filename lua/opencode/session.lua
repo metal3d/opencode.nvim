@@ -142,6 +142,20 @@ local function recency(s)
   return t.viewed or t.updated or 0
 end
 
+--- Whether a session is archived and must not be adopted automatically.
+---
+--- The API's `archived=false` filter already excludes them, but keeping the
+--- guard client-side makes the resolution safe if a server ignores the query.
+---@param s table
+---@return boolean
+local function is_archived(s)
+  if type(s) ~= "table" then
+    return false
+  end
+  local time = s.time
+  return type(time) == "table" and time.archived ~= nil and time.archived ~= vim.NIL
+end
+
 --- Extract an entity id from an API response regardless of wrapping.
 local function id_of(data)
   if type(data) ~= "table" then
@@ -213,7 +227,9 @@ function M.list_all(cb, cap)
         return
       end
       for _, s in ipairs(res.data or {}) do
-        all[#all + 1] = s
+        if not is_archived(s) then
+          all[#all + 1] = s
+        end
       end
       local next_cursor = res.cursor and res.cursor.next
       if next_cursor and #all < cap then
@@ -280,7 +296,7 @@ function M.ensure(directory, cb)
     end
     local matches = {}
     for _, s in ipairs(list.data or {}) do
-      if s and M.same_directory((s.location or {}).directory, directory) then
+      if s and not is_archived(s) and M.same_directory((s.location or {}).directory, directory) then
         matches[#matches + 1] = s
       end
     end
@@ -316,7 +332,7 @@ function M.refresh(directory, cb)
     end
     local matches = {}
     for _, s in ipairs(res.data or {}) do
-      if s and M.same_directory((s.location or {}).directory, directory) then
+      if s and not is_archived(s) and M.same_directory((s.location or {}).directory, directory) then
         matches[#matches + 1] = s
       end
     end

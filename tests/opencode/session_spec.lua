@@ -39,6 +39,11 @@ describe("session.ensure", function()
           data = {
             { id = "ses_old", location = { directory = "/work" }, time = { viewed = 10 } },
             { id = "ses_new", location = { directory = "/work" }, time = { viewed = 20 } },
+            {
+              id = "ses_archived",
+              location = { directory = "/work" },
+              time = { viewed = 30, archived = 99 },
+            },
             { id = "ses_other", location = { directory = "/elsewhere" }, time = { viewed = 99 } },
           },
         },
@@ -175,6 +180,11 @@ describe("session.refresh", function()
           data = {
             { id = "ses_old", location = { directory = "/work" }, time = { viewed = 10 } },
             { id = "ses_new", location = { directory = "/work" }, time = { viewed = 20 } },
+            {
+              id = "ses_archived",
+              location = { directory = "/work" },
+              time = { viewed = 30, archived = 99 },
+            },
           },
         },
       })
@@ -450,7 +460,15 @@ describe("session.list_all", function()
   it("follows cursor.next until the pages are exhausted", function()
     local pages = {
       { data = { data = { { id = "ses_1" }, { id = "ses_2" } }, cursor = { next = "c2" } } },
-      { data = { data = { { id = "ses_3" } }, cursor = { next = nil } } },
+      {
+        data = {
+          data = {
+            { id = "ses_3" },
+            { id = "ses_archived", time = { archived = 1 } },
+          },
+        },
+        cursor = { next = nil },
+      },
     }
     local paths = {}
     client.api = function(_, path, _, cb)
@@ -465,6 +483,9 @@ describe("session.list_all", function()
 
     assert.are.equal(3, #got.data)
     assert.are.equal("ses_3", got.data[3].id)
+    for _, s in ipairs(got.data) do
+      assert.are_not.equal("ses_archived", s.id)
+    end
     assert.are.equal(2, #paths)
     assert.is_truthy(paths[2]:find("cursor=" .. vim.uri_encode("c2"), 1, true))
   end)

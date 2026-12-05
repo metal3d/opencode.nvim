@@ -178,3 +178,39 @@ describe("permission.reply", function()
     assert.is_truthy(path:find("/api/session/ses_owner/permission/per_1/reply", 1, true))
   end)
 end)
+
+describe("permission.reply HTTP 204", function()
+  local real_system
+  local real_server
+
+  before_each(function()
+    real_system = vim.system
+    real_server = client.server
+    client.set_server({ url = "http://test", password = "p" })
+  end)
+
+  after_each(function()
+    vim.system = real_system
+    client.set_server(real_server)
+    session.set_target(nil)
+  end)
+
+  it("treats a 204 response as success", function()
+    vim.system = function(_, _, cb)
+      vim.schedule(function()
+        cb({ code = 0, stdout = "\n204", stderr = "" })
+      end)
+      return {}
+    end
+
+    local got
+    permission.reply("per_1", "once", function(res)
+      got = res
+    end, "ses_owner")
+    vim.wait(1000, function()
+      return got ~= nil
+    end)
+
+    assert.is_nil(got.err)
+  end)
+end)
