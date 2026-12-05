@@ -393,15 +393,15 @@ Neither project is a subset of the other; they simply make different bets.
 | Prompt delivery | HTTP API, targeting a session | typed into the running TUI, targeting the active OpenCode tab |
 | Pre-fill without sending | not offered | `append()` |
 | Side terminal | delegated to your own `server.start` (default `term://opencode`; snacks.terminal, etc. are examples) | built in: position, size, open mode, auto Terminal mode, full `<C-w>` window prefix |
-| Server | any local or remote server via `server.url` (string or function) | discovered local service, or an explicit `server.url`; connecting to other servers is planned |
+| Server | any local or remote server via `server.url` (string or function) | discovered local service, or an explicit `server.url` (local or remote) |
 | Contexts | `@this` `@buffer` `@buffers` `@diagnostics` `@marks` `@quickfix` `@visible` | `@this` `@selection` `@buffer` `@buffers` `@file` `@diagnostics` `@diagnostic` |
 | Named prompts | diagnostics, document, explain, fix, implement, optimize, review, test | review, audit, fix, explain, document, test, commit |
-| Diagnostics | `@diagnostics` context + `fix` prompt | `@diagnostics` + `@diagnostic` contexts, `fix` / `fix_this` prompts |
+| Diagnostics | `@diagnostics` context + `fix` / `diagnostics` prompts | `@diagnostics` + `@diagnostic` contexts, `fix` / `fix_this` prompts |
 | OpenCode commands | runs registered commands | action palette |
 | Edit review | side-by-side `diffpatch`, accept/reject whole or per hunk | read-only session diff preview |
 | Ask input | `vim.ui.input`, optional snacks enhancements | built-in floating popup |
 | Menus | `vim.ui.select`, optional snacks.picker | `vim.ui.select` |
-| Events | `OpencodeEvent:*` autocmds | same, filtered to the current directory |
+| Events | `OpencodeEvent:*` autocmds | `OpencodeEvent:*` autocmds, filtered to the current directory |
 | Required Lua dependencies | none (snacks optional) | none |
 | OpenCode version | v2 on `main`; latest release targets v1 | v2 |
 
