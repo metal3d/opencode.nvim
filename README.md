@@ -364,69 +364,13 @@ tests/                   plenary-based test suite (`make test`)
 
 This plugin is original work and is **not** a fork of
 [nickjvandyke/opencode.nvim](https://github.com/nickjvandyke/opencode.nvim).
-Nick van Dyke's project came first, and it is the reason the author of this one
-started driving OpenCode from Neovim at all. It is mature, widely used, and it
-deserves the success it has. This plugin stands on that work with a lot of
-gratitude — they are not rivals, they are two points of view on the same idea.
+Nick van Dyke's project came first and deserves the success it has; we have a
+lot of respect for that work. The two plugins do not use the same approach —
+this one is simply another way to code with OpenCode from Neovim.
 
-### Why a separate plugin?
-
-The two projects share a lot — context expansion, `ask`/`prompt`, events,
-permissions, the v2 HTTP API, and a terminal running the real OpenCode. They
-differ in **how a prompt is delivered**, and that one choice shapes the rest.
-
-`nickjvandyke/opencode.nvim` sends prompts through the HTTP API, which targets a
-session. This one types them into the running TUI, so they land in the **active
-OpenCode tab** — the one you are looking at. That matters when several tabs
-(hence several sessions) are open for the same project: the API has no notion of
-the focused tab, while the TUI does. It is also what makes `append()` possible,
-pre-filling a prompt without submitting it, which the v2 API cannot do since it
-processes whatever it receives.
-
-#### At a glance
-
-Neither project is a subset of the other; they simply make different bets.
-
-| | [`nickjvandyke/opencode.nvim`](https://github.com/nickjvandyke/opencode.nvim) | this plugin |
-| --- | --- | --- |
-| Integration model | real OpenCode TUI, driven over the HTTP API | real OpenCode TUI, driven by typing into it |
-| Prompt delivery | HTTP API, targeting a session | typed into the running TUI, targeting the active OpenCode tab |
-| Pre-fill without sending | not offered | `append()` |
-| Side terminal | delegated to your own `server.start` (default `term://opencode`; snacks.terminal, etc. are examples) | built in: position, size, open mode, auto Terminal mode, full `<C-w>` window prefix |
-| Server | any local or remote server via `server.url` (string or function) | discovered local service, or an explicit `server.url` (local or remote) |
-| Contexts | `@this` `@buffer` `@buffers` `@diagnostics` `@marks` `@quickfix` `@visible` | `@this` `@selection` `@buffer` `@buffers` `@file` `@diagnostics` `@diagnostic` |
-| Named prompts | diagnostics, document, explain, fix, implement, optimize, review, test | review, audit, fix, explain, document, test, commit |
-| Diagnostics | `@diagnostics` context + `fix` / `diagnostics` prompts | `@diagnostics` + `@diagnostic` contexts, `fix` / `fix_this` prompts |
-| OpenCode commands | runs registered commands | action palette |
-| Edit review | side-by-side `diffpatch`, accept/reject whole or per hunk | read-only session diff preview |
-| Ask input | `vim.ui.input`, optional snacks enhancements | built-in floating popup |
-| Menus | `vim.ui.select`, optional snacks.picker | `vim.ui.select` |
-| Events | `OpencodeEvent:*` autocmds | `OpencodeEvent:*` autocmds, filtered to the current directory |
-| Required Lua dependencies | none (snacks optional) | none |
-| OpenCode version | v2 on `main`; latest release targets v1 | v2 |
-
-Neither approach is better; they make different trade-offs around targeting and
-control. This one is the author's own reading of how that integration should
-feel — not a claim that Nick's got it wrong.
-
-### Why not merge the two?
-
-Because the two codebases make incompatible bets about how a prompt reaches
-OpenCode. `nickjvandyke/opencode.nvim` delivers it through the HTTP API, which
-targets a session; this one types it into the running TUI, which targets the
-**active OpenCode tab** and keeps the pre-fill (`append`) behaviour the API
-cannot provide. Reconciling both would mean rewriting one of the two, which is
-exactly what writing a separate plugin is.
-
-This is not a replacement and not a fork. If anything, the cleanest outcome
-would have been for both ideas to live in one place — it just isn't possible
-without discarding one of the two foundations, and that is nobody's fault. Each
-project keeps its own path.
-
-> **Using OpenCode V1?**
-> [nickjvandyke/opencode.nvim](https://github.com/nickjvandyke/opencode.nvim) is
-> the one you want. This plugin targets the OpenCode v2 API and will not work on
-> V1. Nick's plugin supports v2 on its `main` branch too.
+There is no rivalry here. If you are choosing an integration, try both and keep
+the one that matches the way you work. Both target OpenCode v2 on their `main`
+branch.
 
 ## License
 

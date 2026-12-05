@@ -26,6 +26,9 @@ Versioning is [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Archived sessions are excluded from automatic target resolution and from the
   session picker.
 - An explicitly chosen session is never overridden by viewed-session tracking.
+- Simplified the README relationship section: no feature-by-feature comparison;
+  both plugins are presented as different approaches, with an invitation to try
+  both.
 
 ### Removed
 
@@ -85,12 +88,10 @@ Versioning is [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   popup shows `+opencode` (which-key v3), and is a no-op when which-key is
   absent.
 - A README section documenting the relationship with
-  `nickjvandyke/opencode.nvim`: same idea, different integration model (snacks
-  ecosystem vs no dependencies), and why the two cannot be merged.
+  `nickjvandyke/opencode.nvim`.
 - `append()` / `<leader>ocA` / `:OpencodeAdd`: type the rendered context at the
   running TUI prompt's cursor **without submitting it**, so you can finish the
-  sentence before sending. This is the prefill gesture the old plugin got wrong
-  by firing the prompt instead.
+  sentence before sending. Prefill and submission stay separate gestures.
 - `commit()` / `<leader>ocg` / `:OpencodeCommit`: ask OpenCode to propose a
   commit plan for the working tree and wait for confirmation before committing.
 - Panel usability: focusing the panel enters Terminal mode automatically
