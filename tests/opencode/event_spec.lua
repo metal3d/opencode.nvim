@@ -28,6 +28,31 @@ describe("event.ingest", function()
     assert.are.equal(1, received[1].value)
   end)
 
+  it("handles CRLF event separators", function()
+    events.ingest('data: {"type":"crlf"}\r\n\r\n')
+    vim.wait(500, function()
+      return #received == 1
+    end)
+    assert.are.equal("crlf", received[1].type)
+  end)
+
+  it("accepts data lines without a space", function()
+    events.ingest('data:{"type":"tight"}\n\n')
+    vim.wait(500, function()
+      return #received == 1
+    end)
+    assert.are.equal("tight", received[1].type)
+  end)
+
+  it("joins multiple data lines into one payload", function()
+    events.ingest('data: {"type":"multi",\ndata: "value":1}\n\n')
+    vim.wait(500, function()
+      return #received == 1
+    end)
+    assert.are.equal("multi", received[1].type)
+    assert.are.equal(1, received[1].value)
+  end)
+
   it("reassembles an event split across chunks", function()
     events.ingest('data: {"type":"b"')
     assert.are.equal(0, #received)

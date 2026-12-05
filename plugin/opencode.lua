@@ -9,6 +9,11 @@
 local config_ok, config = pcall(require, "opencode.config")
 if config_ok then
   if config.get().events.reload then
+    -- Remember the user's original value so `setup({ events = { reload = false } })`
+    -- can undo this load-time default instead of leaving autoread on forever.
+    if config.autoread_original == nil then
+      config.autoread_original = vim.o.autoread
+    end
     vim.opt.autoread = true
   end
 
@@ -68,6 +73,14 @@ end, { desc = "Fix the current diagnostics" })
 user_cmd("OpencodeExplain", function()
   oc().explain()
 end, { desc = "Explain the current context" })
+
+user_cmd("OpencodeDocument", function()
+  oc().document()
+end, { desc = "Document the current context" })
+
+user_cmd("OpencodeTest", function()
+  oc().test()
+end, { desc = "Add tests for the current context" })
 
 user_cmd("OpencodeAudit", function()
   oc().audit()

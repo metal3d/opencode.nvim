@@ -143,6 +143,9 @@ function M.ingest(chunk)
     return
   end
   M.buffer = M.buffer .. chunk
+  -- SSE permits CRLF line endings. Normalise after concatenation so a CR at the
+  -- end of one chunk and the LF at the start of the next are handled together.
+  M.buffer = M.buffer:gsub("\r\n", "\n")
   local pending = {}
   while true do
     local tail = M.buffer:find("\n\n", 1, true)
@@ -151,19 +154,20 @@ function M.ingest(chunk)
     end
     local raw = M.buffer:sub(1, tail - 1)
     M.buffer = M.buffer:sub(tail + 2)
-    local payload = nil
-    for line in raw:gmatch("[^\r\n]+") do
-      local _, stop = line:find("^data: ")
-      if stop then
-        local body = line:sub(stop + 1)
-        local ok, decoded = pcall(vim.json.decode, body)
-        if ok and decoded then
-          payload = decoded
-        end
+    local data = {}
+    for line in raw:gmatch("[^\n]+") do
+      -- `data:` may or may not be followed by a space.
+      local body = line:match("^data:%s?(.*)$")
+      if body then
+        data[#data + 1] = body
       end
     end
-    if payload then
-      pending[#pending + 1] = payload
+    if #data > 0 then
+      -- Multiple data lines are one event payload per the SSE spec.
+      local ok, decoded = pcall(vim.json.decode, table.concat(data, "\n"))
+      if ok and decoded then
+        pending[#pending + 1] = decoded
+      end
     end
   end
   if #pending > 0 then

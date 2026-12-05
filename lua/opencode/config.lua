@@ -103,6 +103,9 @@ local M = {}
 M.defaults = defaults
 M.opts = nil
 M.user = nil
+-- Original `autoread` value before the plugin changed it, so `setup()` can
+-- restore it when `events.reload` is disabled.
+M.autoread_original = nil
 
 --- Store the options passed to `require("opencode").setup(opts)`.
 ---

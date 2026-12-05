@@ -336,6 +336,18 @@ end
 ---@param cb? fun(result: { err?: string })
 function M.prompt(text, cb)
   cb = cb or function() end
+  if type(text) ~= "string" then
+    cb({})
+    return
+  end
+  -- Render before connecting: captures the visual selection immediately and
+  -- catches placeholders that expand to nothing (`@selection` without a range),
+  -- which must never turn into an empty submission.
+  local rendered = context.render(text)
+  if rendered == "" then
+    cb({})
+    return
+  end
   ---@type fun(result: { err?: string })
   local done = cb
   with_target(function(err)
@@ -344,7 +356,7 @@ function M.prompt(text, cb)
       done({ err = err })
       return
     end
-    deliver(context.render(text), function(res)
+    deliver(rendered, function(res)
       if res.err then
         notify(res.err)
       end
@@ -366,13 +378,18 @@ end
 --- Run one of the built-in named prompts (review, fix, explain, …).
 ---@param name string
 local function run_prompt(name)
+  local templates = config.get().prompts
+  local text = context.render(templates[name] or "@this")
+  if text == "" then
+    notify("nothing to send: empty context", vim.log.levels.WARN)
+    return
+  end
   with_target(function(err)
     if err then
       notify(err)
       return
     end
-    local templates = config.get().prompts
-    deliver(context.render(templates[name] or "@this"), function(res)
+    deliver(text, function(res)
       if res.err then
         notify(res.err)
       end
@@ -390,6 +407,16 @@ end
 
 function M.explain()
   run_prompt("explain")
+end
+
+--- Document the referenced lines.
+function M.document()
+  run_prompt("document")
+end
+
+--- Add tests for the referenced lines.
+function M.test()
+  run_prompt("test")
 end
 
 --- Audit the referenced lines (bugs, edge cases, security).
@@ -413,6 +440,8 @@ function M.command(action)
     { id = "audit", label = "Audit @this" },
     { id = "fix", label = "Fix @diagnostics" },
     { id = "explain", label = "Explain @this" },
+    { id = "document", label = "Document @this" },
+    { id = "test", label = "Add tests for @this" },
     { id = "commit", label = "Propose a commit plan" },
     { id = "session", label = "Switch session" },
     { id = "diff", label = "View session diff" },
@@ -445,6 +474,10 @@ function M.command(action)
     return M.fix()
   elseif action == "explain" then
     return M.explain()
+  elseif action == "document" then
+    return M.document()
+  elseif action == "test" then
+    return M.test()
   elseif action == "commit" then
     return M.commit()
   elseif action == "session" then
@@ -568,7 +601,7 @@ function M.statusline()
     return ""
   end
   if not session.matches(vim.fn.getcwd()) then
-    return "opencode:connecting"
+    return "opencode:no-session"
   end
   return "opencode"
 end
@@ -584,18 +617,41 @@ end
 ---@param text string
 ---@return string # The `g@` operator invocation.
 function M.operator(text)
+  local previous = vim.go.operatorfunc
   local function run()
-    local a = vim.fn.getpos("'[")
-    local b = vim.fn.getpos("']")
-    local lines = vim.api.nvim_buf_get_lines(0, a[2] - 1, b[2], false)
-    local sel = table.concat(lines, "\n")
-    if sel ~= "" then
-      M.prompt((text or "") .. sel)
+    local ok, err = pcall(function()
+      local a = vim.fn.getpos("'[")
+      local b = vim.fn.getpos("']")
+      local lines = vim.api.nvim_buf_get_lines(0, a[2] - 1, b[2], false)
+      local sel = table.concat(lines, "\n")
+      if sel ~= "" then
+        M.prompt((text or "") .. sel)
+      end
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "n", false)
+    end)
+    -- Do not leak our operator into the user's global state.
+    vim.go.operatorfunc = previous or ""
+    if not ok then
+      error(err)
     end
-    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "n", false)
   end
   vim.go.operatorfunc = run
   return "g@"
+end
+
+--- Apply the `events.reload` option, restoring the user's previous value when
+--- it is disabled after the plugin changed it at load time.
+local function apply_autoread()
+  local cfg = config.get()
+  if cfg.events.reload then
+    if config.autoread_original == nil then
+      config.autoread_original = vim.o.autoread
+    end
+    vim.opt.autoread = true
+  elseif config.autoread_original ~= nil then
+    vim.opt.autoread = config.autoread_original
+    config.autoread_original = nil
+  end
 end
 
 --- Configure the plugin. Intended to receive the lazy.nvim `opts` table, but
@@ -603,10 +659,7 @@ end
 ---@param opts? opencode.Opts
 function M.setup(opts)
   config.setup(opts)
-  local cfg = config.get()
-  if cfg.events.reload then
-    vim.opt.autoread = true
-  end
+  apply_autoread()
   bindings.apply()
 end
 

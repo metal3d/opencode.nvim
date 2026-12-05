@@ -349,3 +349,38 @@ describe("panel.append", function()
     assert.is_false(panel.append("hello"))
   end)
 end)
+
+describe("panel.send", function()
+  local real_buf
+  local real_chansend
+
+  before_each(function()
+    real_buf = panel.buf
+    real_chansend = vim.fn.chansend
+  end)
+
+  after_each(function()
+    vim.fn.chansend = real_chansend
+    if panel.buf and vim.api.nvim_buf_is_valid(panel.buf) and panel.buf ~= real_buf then
+      local chan = vim.bo[panel.buf].channel
+      if chan and chan > 0 then
+        pcall(vim.fn.jobstop, chan)
+      end
+      pcall(vim.api.nvim_buf_delete, panel.buf, { force = true })
+    end
+    panel.buf = real_buf
+    panel.win = nil
+  end)
+
+  it("returns false when the pty write fails", function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    panel.buf = buf
+    vim.api.nvim_win_set_buf(0, buf)
+    vim.fn.jobstart({ "cat" }, { term = true })
+    vim.fn.chansend = function()
+      return 0
+    end
+
+    assert.is_false(panel.send("hello"))
+  end)
+end)

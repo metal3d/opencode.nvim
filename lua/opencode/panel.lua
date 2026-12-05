@@ -32,6 +32,26 @@ function M.has_job()
   return alive()
 end
 
+--- Stop the tracked terminal and remove its (usually hidden) buffer.
+---
+--- Closing the split keeps the job and its buffer alive on purpose, but a
+--- restart or a session change must not leave abandoned terminal buffers behind.
+local function stop_terminal()
+  local buf = M.buf
+  M.buf = nil
+  M.session = nil
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then
+    return
+  end
+  local chan = vim.bo[buf].channel
+  if chan and chan > 0 then
+    pcall(vim.fn.jobstop, chan)
+  end
+  if vim.api.nvim_buf_is_valid(buf) then
+    pcall(vim.api.nvim_buf_delete, buf, { force = true })
+  end
+end
+
 --- Build the argv used to launch the app, based on `panel.open`.
 ---
 --- Returned as a list (not a shell string) so the session id is passed as a
@@ -146,10 +166,12 @@ function M.open()
   local opts = config.get().panel
   local target = require("opencode.session").get_target()
 
-  -- If the app is running on a different session, restart it.
+  -- If the app is running on a different session, restart it. Also clean up a
+  -- dead terminal buffer so restarts do not accumulate hidden buffers.
   if alive() and M.session ~= target then
-    pcall(vim.fn.jobstop, vim.bo[M.buf].channel)
-    M.buf = nil
+    stop_terminal()
+  elseif M.buf and not alive() then
+    stop_terminal()
   end
 
   -- Create the split first, so the terminal inherits the correct window size.
@@ -234,10 +256,14 @@ function M.send(text)
   -- `\n` inserts a newline in the TUI prompt (like Ctrl+J); `\r` submits. Keep
   -- newlines so multi-line prompts (diagnostics lists) stay readable.
   local body = text:gsub("\r\n", "\n"):gsub("\r", "\n")
-  vim.fn.chansend(chan, body)
+  if vim.fn.chansend(chan, body) <= 0 then
+    return false
+  end
+  local buf = M.buf
   vim.defer_fn(function()
-    if M.buf and vim.api.nvim_buf_is_valid(M.buf) and (vim.bo[M.buf].channel or 0) > 0 then
-      vim.fn.chansend(vim.bo[M.buf].channel, "\r")
+    -- Never submit into a replaced buffer (e.g. after a panel restart).
+    if M.buf == buf and vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].channel == chan then
+      vim.fn.chansend(chan, "\r")
     end
   end, 150)
   return true
@@ -299,12 +325,8 @@ end
 
 --- Kill the running instance and respawn it (e.g. after changing `panel.open`).
 function M.restart()
-  if alive() then
-    pcall(vim.fn.jobstop, vim.bo[M.buf].channel)
-  end
-  M.buf = nil
-  M.session = nil
   local was_open = M.is_open()
+  stop_terminal()
   if was_open then
     M.close()
     M.open()

@@ -70,6 +70,23 @@ describe("opencode.setup", function()
       oc.setup({ keys = "recommended" })
     end)
   end)
+
+  it("restores autoread when reload is disabled", function()
+    local config_mod = require("opencode.config")
+    local before = vim.o.autoread
+    local saved_original = config_mod.autoread_original
+    config_mod.autoread_original = nil
+    vim.o.autoread = false
+
+    oc.setup({ events = { reload = true } })
+    assert.is_true(vim.o.autoread)
+
+    oc.setup({ events = { reload = false } })
+    assert.is_false(vim.o.autoread)
+
+    config_mod.autoread_original = saved_original
+    vim.o.autoread = before
+  end)
 end)
 
 describe("opencode.commit", function()
@@ -85,6 +102,35 @@ describe("opencode.commit", function()
     end
     oc.command("commit")
     oc.commit = real
+    assert.is_true(called)
+  end)
+end)
+
+describe("opencode.document / opencode.test", function()
+  it("ships document and test prompts", function()
+    assert.is_truthy(config.defaults.prompts.document)
+    assert.is_truthy(config.defaults.prompts.test)
+  end)
+
+  it("routes the document action", function()
+    local real = oc.document
+    local called = false
+    oc.document = function()
+      called = true
+    end
+    oc.command("document")
+    oc.document = real
+    assert.is_true(called)
+  end)
+
+  it("routes the test action", function()
+    local real = oc.test
+    local called = false
+    oc.test = function()
+      called = true
+    end
+    oc.command("test")
+    oc.test = real
     assert.is_true(called)
   end)
 end)
@@ -105,11 +151,11 @@ describe("opencode.statusline", function()
     assert.are.equal("", oc.statusline())
   end)
 
-  it("reports connecting while no target matches the cwd", function()
+  it("reports no session while no target matches the cwd", function()
     state.connected = true
     client.set_server({ url = "http://x", password = "p" })
     session.set_target(nil)
-    assert.are.equal("opencode:connecting", oc.statusline())
+    assert.are.equal("opencode:no-session", oc.statusline())
   end)
 
   it("is 'opencode' once connected and targeted", function()

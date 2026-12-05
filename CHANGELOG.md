@@ -17,6 +17,7 @@ Versioning is [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `skills` and attachment tables (`{ uri = ... }`).
 - Permissions are listed from the location-wide endpoint, and replies use the
   session that owns the request, so they stay correct when the target moved.
+- `document()` / `test()` actions and `:OpencodeDocument` / `:OpencodeTest`.
 
 ### Changed
 
@@ -42,6 +43,18 @@ Versioning is [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `session.get()` unwraps the API `{ data = ... }` envelope.
 - curl no longer interprets bracketed query keys (`location[directory]`) as URL
   globs.
+- The SSE parser accepts CRLF separators, `data:` without a space and multiple
+  `data:` lines.
+- The panel checks the pty write before submitting, no longer submits into a
+  replaced buffer, and removes the old terminal buffer on restart.
+- Empty prompts (or placeholders that expand to nothing) are no longer sent as
+  an empty submission.
+- Disabling `events.reload` restores the previous `autoread` value.
+- `statusline()` reports `opencode:no-session` instead of a misleading
+  `connecting` state.
+- The operator-style prompt restores the previous `operatorfunc`.
+- `:checkhealth opencode` probes `/api/info` and reports the API version and
+  capabilities.
 
 ## [0.1.0] - 2026-09-22
 

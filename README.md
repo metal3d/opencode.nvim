@@ -31,8 +31,8 @@ tab you are looking at. No embedded TUI reimplementation, no `/tui/*` dependency
   TUI terminal, so they target whatever tab you are looking at.
 - **Drive via the v2 API** — session discovery, events, permissions and diffs use
   the OpenCode HTTP API.
-- **Review / fix / explain** — send `@this` / `@diagnostics` prompts with one
-  key.
+- **Review / fix / explain / document / test** — send `@this` /
+  `@diagnostics` prompts with one key.
 - **Editor context placeholders** — `@this`, `@selection`, `@buffer`, `@file`,
   `@diagnostics`.
 - **Live events** — subscribes to the SSE feed and dispatches
@@ -181,8 +181,9 @@ keys = {
 }
 ```
 
-Valid action ids: `toggle`, `ask`, `review`, `audit`, `fix`, `explain`, `commit`,
-`session`, `diff`, `permissions`, `compact`, `interrupt`.
+Valid action ids: `toggle`, `ask`, `review`, `audit`, `fix`, `explain`,
+`document`, `test`, `commit`, `session`, `diff`, `permissions`, `compact`,
+`interrupt`.
 
 ## Usage
 
@@ -194,6 +195,8 @@ Valid action ids: `toggle`, `ask`, `review`, `audit`, `fix`, `explain`, `commit`
 | `:OpencodeReview`   | Send "Review @this"                    |
 | `:OpencodeFix`      | Send "Fix @diagnostics"                |
 | `:OpencodeExplain`  | Send "Explain @this"                   |
+| `:OpencodeDocument` | Send "Add comments documenting @this"  |
+| `:OpencodeTest`     | Send "Add tests for @this"             |
 | `:OpencodeCommit`   | Propose a commit plan and wait for confirmation |
 | `:OpencodeCommand`  | Open the action palette                |
 | `:OpencodeSession`  | Switch the active session              |
@@ -237,7 +240,8 @@ Terminal mode:
   before sending. Requires a live panel (the v2 API cannot fill a prompt without
   processing it). Defaults to `@this`; warns and does nothing without one.
 - `prompt(text)` — send a prompt, expanding context placeholders.
-- `review()` / `fix()` / `explain()` — run a named prompt.
+- `review()` / `fix()` / `explain()` / `document()` / `test()` — run a named
+  prompt.
 - `send()` — send the current line.
 - `command([id])` — action palette, or run an action by id.
 - `session()` — list and switch sessions.

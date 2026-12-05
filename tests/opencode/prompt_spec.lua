@@ -72,6 +72,18 @@ describe("opencode.prompt delivery", function()
     assert.are.equal("hi", asked)
   end)
 
+  it("does nothing for an empty prompt", function()
+    oc.ensure = function()
+      error("should not connect")
+    end
+    local called = false
+    oc.prompt("", function(res)
+      called = true
+      assert.is_nil(res.err)
+    end)
+    assert.is_true(called)
+  end)
+
   it("injects immediately when the panel was already open", function()
     panel.open = function()
       return false
